@@ -1,0 +1,1167 @@
+openapi: "3.0.3"
+info:
+  title: AICreator API
+  description: AI模块化编程平台 API
+  version: "1.0.0"
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: 本地开发
+
+paths:
+  /projects:
+    get:
+      summary: 列出所有项目
+      operationId: listProjects
+      responses:
+        "200":
+          description: 项目列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+    post:
+      summary: 创建项目
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+
+  /projects/{projectId}:
+    get:
+      summary: 获取项目详情
+      operationId: getProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: 项目详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          description: 项目不存在
+    patch:
+      summary: 更新项目
+      operationId: updateProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+    delete:
+      summary: 删除项目（级联删除所有子资源）
+      operationId: deleteProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "204":
+          description: 删除成功
+
+  /projects/{projectId}/constitution:
+    get:
+      summary: 获取项目Constitution
+      operationId: getConstitution
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Constitution详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Constitution"
+        "404":
+          description: Constitution不存在
+    put:
+      summary: 创建或更新Constitution（版本自增）
+      operationId: upsertConstitution
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertConstitutionRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Constitution"
+
+  /projects/{projectId}/layers/{layer}/constraints:
+    get:
+      summary: 获取层级约束
+      operationId: getLayerConstraints
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: layer
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Layer"
+      responses:
+        "200":
+          description: 层级约束
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LayerConstraints"
+        "404":
+          description: 层级约束不存在
+    put:
+      summary: 创建或更新层级约束（版本自增）
+      operationId: upsertLayerConstraints
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: layer
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Layer"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertLayerConstraintsRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LayerConstraints"
+
+  /projects/{projectId}/modules:
+    get:
+      summary: 列出项目所有模块
+      operationId: listModules
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: 模块列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Module"
+    post:
+      summary: 创建模块
+      operationId: createModule
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateModuleRequest"
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Module"
+
+  /modules/{moduleId}:
+    get:
+      summary: 获取模块详情
+      operationId: getModule
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      responses:
+        "200":
+          description: 模块详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Module"
+        "404":
+          description: 模块不存在
+    patch:
+      summary: 更新模块
+      operationId: updateModule
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModuleRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Module"
+    delete:
+      summary: 删除模块
+      operationId: deleteModule
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      responses:
+        "204":
+          description: 删除成功
+
+  /projects/{projectId}/connections:
+    get:
+      summary: 列出项目所有连接
+      operationId: listConnections
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: 连接列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Connection"
+    post:
+      summary: 创建连接（校验schema兼容性、层级依赖方向和环路）
+      operationId: createConnection
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConnectionRequest"
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        "400":
+          description: Schema不兼容或存在环路
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /connections/{connectionId}:
+    delete:
+      summary: 删除连接
+      operationId: deleteConnection
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+      responses:
+        "204":
+          description: 删除成功
+
+  /modules/{moduleId}/test-cases:
+    get:
+      summary: 列出模块所有测试用例
+      operationId: listTestCases
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      responses:
+        "200":
+          description: 测试用例列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TestCase"
+    post:
+      summary: 创建测试用例
+      operationId: createTestCase
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTestCaseRequest"
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestCase"
+
+  /test-cases/{testCaseId}:
+    get:
+      summary: 获取测试用例
+      operationId: getTestCase
+      parameters:
+        - $ref: "#/components/parameters/TestCaseId"
+      responses:
+        "200":
+          description: 测试用例详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestCase"
+    delete:
+      summary: 删除测试用例
+      operationId: deleteTestCase
+      parameters:
+        - $ref: "#/components/parameters/TestCaseId"
+      responses:
+        "204":
+          description: 删除成功
+
+  /ai/generate-code:
+    post:
+      summary: AI生成代码（SSE流式）
+      operationId: generateCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateCodeRequest"
+      responses:
+        "200":
+          description: SSE流式响应
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /ai/generate-tests:
+    post:
+      summary: AI生成测试用例（SSE流式）
+      operationId: generateTests
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateTestsRequest"
+      responses:
+        "200":
+          description: SSE流式响应
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /ai/generate-schema:
+    post:
+      summary: AI建议JSON Schema
+      operationId: generateSchema
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateSchemaRequest"
+      responses:
+        "200":
+          description: 建议的Schema
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateSchemaResponse"
+
+  /runtime/run-module/{moduleId}:
+    post:
+      summary: 执行单个模块
+      operationId: runModule
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunModuleRequest"
+      responses:
+        "200":
+          description: 执行结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunModuleResponse"
+
+  /runtime/run-tests/{moduleId}:
+    post:
+      summary: 运行模块所有测试
+      operationId: runTests
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      responses:
+        "200":
+          description: 测试结果列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TestRunResult"
+
+  /runtime/run-pipeline/{projectId}:
+    post:
+      summary: 执行完整流水线
+      operationId: runPipeline
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunPipelineRequest"
+      responses:
+        "200":
+          description: 流水线执行结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRunResult"
+
+  /metrics/module/{moduleId}/summary:
+    get:
+      summary: 获取模块指标汇总
+      operationId: getModuleMetricsSummary
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      responses:
+        "200":
+          description: 指标汇总
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModuleMetricsSummary"
+
+  /metrics/module/{moduleId}/history:
+    get:
+      summary: 获取模块指标时间序列
+      operationId: getModuleMetricsHistory
+      parameters:
+        - $ref: "#/components/parameters/ModuleId"
+      responses:
+        "200":
+          description: 时间序列数据
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModuleMetricsTimeSeries"
+
+  /metrics/project/{projectId}/heatmap:
+    get:
+      summary: 获取项目热力图数据
+      operationId: getProjectHeatmap
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: 热力图数据
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModuleHeatmapEntry"
+
+components:
+  parameters:
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ModuleId:
+      name: moduleId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TestCaseId:
+      name: testCaseId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+
+    # --- Architecture Layer ---
+    Layer:
+      type: string
+      enum: [controller, usecase, domain, infra]
+
+    LayerConstraints:
+      type: object
+      required:
+        - projectId
+        - layer
+        - requirements
+        - version
+        - updatedAt
+      properties:
+        projectId:
+          type: string
+          format: uuid
+        layer:
+          $ref: "#/components/schemas/Layer"
+        requirements:
+          type: string
+        version:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpsertLayerConstraintsRequest:
+      type: object
+      required:
+        - requirements
+      properties:
+        requirements:
+          type: string
+
+    # --- Project ---
+    Project:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - defaultLanguage
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        defaultLanguage:
+          type: string
+          enum: [go, typescript, python]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateProjectRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        defaultLanguage:
+          type: string
+          enum: [go, typescript, python]
+          default: go
+
+    UpdateProjectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        defaultLanguage:
+          type: string
+          enum: [go, typescript, python]
+
+    # --- Constitution ---
+    Constitution:
+      type: object
+      required:
+        - id
+        - projectId
+        - goals
+        - constraints
+        - technicalRequirements
+        - architectureDecisions
+        - version
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        goals:
+          type: string
+        constraints:
+          type: string
+        technicalRequirements:
+          type: string
+        architectureDecisions:
+          type: string
+        version:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpsertConstitutionRequest:
+      type: object
+      properties:
+        goals:
+          type: string
+        constraints:
+          type: string
+        technicalRequirements:
+          type: string
+        architectureDecisions:
+          type: string
+
+    # --- Module ---
+    JsonSchemaProperty:
+      type: object
+      properties:
+        type:
+          type: string
+        description:
+          type: string
+        items:
+          $ref: "#/components/schemas/JsonSchemaProperty"
+        properties:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        enum:
+          type: array
+          items:
+            type: string
+        format:
+          type: string
+
+    Module:
+      type: object
+      required:
+        - id
+        - projectId
+        - name
+        - language
+        - layer
+        - inputSchema
+        - outputSchema
+        - implementationCode
+        - codeVersion
+        - testStatus
+        - positionX
+        - positionY
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        language:
+          type: string
+          enum: [go, typescript, python]
+        layer:
+          $ref: "#/components/schemas/Layer"
+        inputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        outputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        implementationCode:
+          type: string
+        codeVersion:
+          type: integer
+        generationContext:
+          $ref: "#/components/schemas/GenerationContext"
+        testStatus:
+          type: string
+          enum: [untested, passing, failing, error]
+        positionX:
+          type: number
+        positionY:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    GenerationContext:
+      type: object
+      properties:
+        prompt:
+          type: string
+        aiModel:
+          type: string
+        referencedModuleIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        designDecisions:
+          type: string
+        constitutionVersion:
+          type: integer
+        layerName:
+          type: string
+        layerConstraintsVersion:
+          type: integer
+        timestamp:
+          type: string
+          format: date-time
+
+    CreateModuleRequest:
+      type: object
+      required:
+        - name
+        - language
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        language:
+          type: string
+          enum: [go, typescript, python]
+        layer:
+          $ref: "#/components/schemas/Layer"
+          default: domain
+        inputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        outputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        positionX:
+          type: number
+          default: 0
+        positionY:
+          type: number
+          default: 0
+
+    UpdateModuleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        language:
+          type: string
+          enum: [go, typescript, python]
+        layer:
+          $ref: "#/components/schemas/Layer"
+        inputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        outputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        implementationCode:
+          type: string
+        positionX:
+          type: number
+        positionY:
+          type: number
+
+    # --- Connection ---
+    Connection:
+      type: object
+      required:
+        - id
+        - projectId
+        - sourceModuleId
+        - targetModuleId
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        sourceModuleId:
+          type: string
+          format: uuid
+        sourceOutputKey:
+          type: string
+        targetModuleId:
+          type: string
+          format: uuid
+        targetInputKey:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateConnectionRequest:
+      type: object
+      required:
+        - sourceModuleId
+        - targetModuleId
+      properties:
+        sourceModuleId:
+          type: string
+          format: uuid
+        sourceOutputKey:
+          type: string
+        targetModuleId:
+          type: string
+          format: uuid
+        targetInputKey:
+          type: string
+
+    # --- Test Case ---
+    TestCase:
+      type: object
+      required:
+        - id
+        - moduleId
+        - name
+        - input
+        - expectedOutput
+        - isAiGenerated
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        moduleId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+        expectedOutput:
+          type: object
+          additionalProperties: true
+        isAiGenerated:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateTestCaseRequest:
+      type: object
+      required:
+        - name
+        - input
+        - expectedOutput
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+        expectedOutput:
+          type: object
+          additionalProperties: true
+        isAiGenerated:
+          type: boolean
+          default: false
+
+    TestRunResult:
+      type: object
+      required:
+        - id
+        - testCaseId
+        - status
+        - executionTimeMs
+        - memoryUsageKb
+        - timestamp
+      properties:
+        id:
+          type: string
+          format: uuid
+        testCaseId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pass, fail, error]
+        actualOutput:
+          type: object
+          additionalProperties: true
+        executionTimeMs:
+          type: integer
+        memoryUsageKb:
+          type: integer
+        errorOutput:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    # --- AI Generation ---
+    GenerateCodeRequest:
+      type: object
+      required:
+        - moduleId
+        - prompt
+      properties:
+        moduleId:
+          type: string
+          format: uuid
+        prompt:
+          type: string
+        language:
+          type: string
+          enum: [go, typescript, python]
+        referenceModuleIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    GenerateTestsRequest:
+      type: object
+      required:
+        - moduleId
+      properties:
+        moduleId:
+          type: string
+          format: uuid
+
+    GenerateSchemaRequest:
+      type: object
+      required:
+        - description
+      properties:
+        description:
+          type: string
+        language:
+          type: string
+          enum: [go, typescript, python]
+
+    GenerateSchemaResponse:
+      type: object
+      properties:
+        inputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+        outputSchema:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/JsonSchemaProperty"
+
+    # --- Runtime ---
+    RunModuleRequest:
+      type: object
+      required:
+        - input
+      properties:
+        input:
+          type: object
+          additionalProperties: true
+
+    RunModuleResponse:
+      type: object
+      required:
+        - output
+        - executionTimeMs
+        - memoryUsageKb
+      properties:
+        output:
+          type: object
+          additionalProperties: true
+        executionTimeMs:
+          type: integer
+        memoryUsageKb:
+          type: integer
+        error:
+          type: string
+
+    RunPipelineRequest:
+      type: object
+      properties:
+        initialInput:
+          type: object
+          additionalProperties: true
+
+    PipelineModuleResult:
+      type: object
+      required:
+        - moduleId
+        - moduleName
+        - output
+        - executionTimeMs
+        - memoryUsageKb
+      properties:
+        moduleId:
+          type: string
+        moduleName:
+          type: string
+        output:
+          type: object
+          additionalProperties: true
+        executionTimeMs:
+          type: integer
+        memoryUsageKb:
+          type: integer
+        error:
+          type: string
+
+    PipelineRunResult:
+      type: object
+      required:
+        - results
+        - totalExecutionTimeMs
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/PipelineModuleResult"
+        totalExecutionTimeMs:
+          type: integer
+
+    # --- Metrics ---
+    ModuleMetricsSummary:
+      type: object
+      required:
+        - moduleId
+        - avgExecutionTimeMs
+        - maxExecutionTimeMs
+        - p95ExecutionTimeMs
+        - avgMemoryUsageKb
+        - maxMemoryUsageKb
+        - totalInvocations
+        - errorCount
+      properties:
+        moduleId:
+          type: string
+        avgExecutionTimeMs:
+          type: number
+        maxExecutionTimeMs:
+          type: integer
+        p95ExecutionTimeMs:
+          type: number
+        avgMemoryUsageKb:
+          type: number
+        maxMemoryUsageKb:
+          type: integer
+        totalInvocations:
+          type: integer
+        errorCount:
+          type: integer
+
+    ModuleMetricsTimeSeries:
+      type: object
+      required:
+        - moduleId
+        - timestamps
+        - executionTimes
+        - memoryUsages
+      properties:
+        moduleId:
+          type: string
+        timestamps:
+          type: array
+          items:
+            type: string
+            format: date-time
+        executionTimes:
+          type: array
+          items:
+            type: integer
+        memoryUsages:
+          type: array
+          items:
+            type: integer
+
+    ModuleHeatmapEntry:
+      type: object
+      required:
+        - moduleId
+        - moduleName
+        - avgExecutionTimeMs
+        - avgMemoryUsageKb
+        - totalInvocations
+      properties:
+        moduleId:
+          type: string
+        moduleName:
+          type: string
+        avgExecutionTimeMs:
+          type: number
+        avgMemoryUsageKb:
+          type: number
+        totalInvocations:
+          type: integer
