@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api } from '../api/client';
+import { useEditorStore } from './editor-store';
 
 interface Project {
   id: string;
@@ -30,6 +31,8 @@ interface ProjectState {
   selectProject: (project: Project) => Promise<void>;
   createProject: (name: string, description?: string, language?: string) => Promise<Project>;
   updateConstitution: (data: Partial<Constitution>) => Promise<void>;
+  deleteProject: (projectId: string) => Promise<void>;
+  closeProject: () => void;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -69,5 +72,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       currentProject: s.currentProject?.id === projectId ? null : s.currentProject,
       constitution: s.currentProject?.id === projectId ? null : s.constitution,
     }));
+  },
+
+  closeProject: () => {
+    set({ currentProject: null, constitution: null });
+    useEditorStore.getState().resetState();
   },
 }));

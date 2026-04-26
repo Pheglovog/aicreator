@@ -29,7 +29,7 @@ export const layerPriority: Record<LayerName, number> = {
   infra: 4,
 };
 
-export type ViewMode = 'overview' | 'layer' | 'module';
+export type ViewMode = 'overview' | 'layer' | 'module' | 'code';
 
 export type LayerViewport = { x: number; y: number; zoom: number };
 
@@ -44,11 +44,25 @@ interface EditorState {
   focusedLayer: LayerName | null;
   focusedModuleId: string | null;
   previousViewMode: ViewMode;
+  navigationStack: ViewMode[];
   layerViewports: Partial<Record<LayerName, LayerViewport>>;
   connectionDialogSource: string | null;
+  error: string | null;
+
+  // Multi-tab editor state
+  openTabs: string[];
+  activeTab: string | null;
+  dirtyTabs: Set<string>;
+
+  // Track which layers have been auto-laid out
+  layerLayoutDone: Set<string>;
 
   openConnectionDialog: (sourceModuleId: string) => void;
   closeConnectionDialog: () => void;
+  openTab: (moduleId: string) => void;
+  closeTab: (moduleId: string) => void;
+  setActiveTab: (moduleId: string | null) => void;
+  markTabDirty: (moduleId: string, dirty: boolean) => void;
 
   loadProject: (projectId: string) => Promise<void>;
   addModule: (module: any) => void;
@@ -64,9 +78,14 @@ interface EditorState {
   onEdgesChange: (changes: any) => void;
   enterLayerView: (layer: LayerName) => void;
   enterModuleView: (moduleId: string) => void;
+  enterCodeView: (moduleId: string) => void;
   exitView: () => void;
   saveLayerViewport: (layer: LayerName, viewport: LayerViewport) => void;
   getLayerViewport: (layer: LayerName) => LayerViewport | undefined;
+  quickAddModule: (x: number, y: number, layer?: LayerName, name?: string) => Promise<void>;
+  deleteModule: (moduleId: string) => Promise<void>;
+  clearError: () => void;
+  resetState: () => void;
 }
 
 export const useEditorStore = create<EditorState>((set, get) => ({
@@ -80,59 +99,118 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   focusedLayer: null,
   focusedModuleId: null,
   previousViewMode: 'overview' as ViewMode,
+  navigationStack: [] as ViewMode[],
   layerViewports: {},
   connectionDialogSource: null,
+  error: null,
+  layerLayoutDone: new Set<string>(),
+
+  openTabs: [],
+  activeTab: null,
+  dirtyTabs: new Set<string>(),
+
+  openTab: (moduleId: string) => {
+    set((s) => {
+      if (s.openTabs.includes(moduleId)) {
+        return { activeTab: moduleId, focusedModuleId: moduleId };
+      }
+      // LRU: max 10 tabs, remove oldest if exceeded
+      const newTabs = [...s.openTabs, moduleId];
+      if (newTabs.length > 10) {
+        newTabs.shift();
+      }
+      return { openTabs: newTabs, activeTab: moduleId, focusedModuleId: moduleId };
+    });
+  },
+
+  closeTab: (moduleId: string) => {
+    set((s) => {
+      const idx = s.openTabs.indexOf(moduleId);
+      const newTabs = s.openTabs.filter((id) => id !== moduleId);
+      const newDirty = new Set(s.dirtyTabs);
+      newDirty.delete(moduleId);
+      // If closing active tab, switch to adjacent
+      let newActive = s.activeTab;
+      if (s.activeTab === moduleId) {
+        if (newTabs.length === 0) {
+          newActive = null;
+        } else {
+          const adjIdx = Math.min(idx, newTabs.length - 1);
+          newActive = newTabs[adjIdx];
+        }
+      }
+      return { openTabs: newTabs, activeTab: newActive, dirtyTabs: newDirty, focusedModuleId: newActive };
+    });
+  },
+
+  setActiveTab: (moduleId: string | null) => {
+    set({ activeTab: moduleId, focusedModuleId: moduleId });
+  },
+
+  markTabDirty: (moduleId: string, dirty: boolean) => {
+    set((s) => {
+      const newDirty = new Set(s.dirtyTabs);
+      if (dirty) newDirty.add(moduleId);
+      else newDirty.delete(moduleId);
+      return { dirtyTabs: newDirty };
+    });
+  },
 
   loadProject: async (projectId: string) => {
-    const [modules, connections] = await Promise.all([
-      api.listModules(projectId),
-      api.listConnections(projectId),
-    ]);
+    try {
+      const [modules, connections] = await Promise.all([
+        api.listModules(projectId),
+        api.listConnections(projectId),
+      ]);
 
-    const nodes: Node<ModuleData>[] = (modules || []).map((m: any) => ({
-      id: m.id,
-      type: 'module',
-      position: { x: m.positionX, y: m.positionY },
-      data: {
+      const nodes: Node<ModuleData>[] = (modules || []).map((m: any) => ({
         id: m.id,
-        name: m.name,
-        description: m.description,
-        language: m.language,
-        layer: m.layer || 'domain',
-        inputSchema: m.inputSchema || {},
-        outputSchema: m.outputSchema || {},
-        implementationCode: m.implementationCode || '',
-        generationContext: m.generationContext || null,
-        testStatus: m.testStatus,
-      },
-    }));
+        type: 'module',
+        position: { x: m.positionX, y: m.positionY },
+        data: {
+          id: m.id,
+          name: m.name,
+          description: m.description,
+          language: m.language,
+          layer: m.layer || 'domain',
+          inputSchema: m.inputSchema || {},
+          outputSchema: m.outputSchema || {},
+          implementationCode: m.implementationCode || '',
+          generationContext: m.generationContext || null,
+          testStatus: m.testStatus,
+        },
+      }));
 
-    const edges: Edge[] = (connections || []).map((c: any) => {
-      const srcNode = nodes.find(n => n.id === c.sourceModuleId);
-      const tgtNode = nodes.find(n => n.id === c.targetModuleId);
-      let validationData: Record<string, any> = {};
-      if (srcNode && tgtNode) {
-        const result = validateConnection(
-          (srcNode.data as ModuleData).outputSchema || {},
-          (tgtNode.data as ModuleData).inputSchema || {},
-        );
-        validationData = {
-          _validationStatus: result.valid ? 'valid' : 'invalid',
-          _validationErrors: result.errors,
+      const edges: Edge[] = (connections || []).map((c: any) => {
+        const srcNode = nodes.find(n => n.id === c.sourceModuleId);
+        const tgtNode = nodes.find(n => n.id === c.targetModuleId);
+        let validationData: Record<string, any> = {};
+        if (srcNode && tgtNode) {
+          const result = validateConnection(
+            (srcNode.data as ModuleData).outputSchema || {},
+            (tgtNode.data as ModuleData).inputSchema || {},
+          );
+          validationData = {
+            _validationStatus: result.valid ? 'valid' : 'invalid',
+            _validationErrors: result.errors,
+          };
+        }
+        return {
+          id: c.id,
+          source: c.sourceModuleId,
+          target: c.targetModuleId,
+          sourceHandle: c.sourceOutputKey || undefined,
+          targetHandle: c.targetInputKey || undefined,
+          type: 'dataFlow',
+          data: validationData,
         };
-      }
-      return {
-        id: c.id,
-        source: c.sourceModuleId,
-        target: c.targetModuleId,
-        sourceHandle: c.sourceOutputKey || undefined,
-        targetHandle: c.targetInputKey || undefined,
-        type: 'dataFlow',
-        data: validationData,
-      };
-    });
+      });
 
-    set({ nodes, edges, projectId });
+      set({ nodes, edges, projectId, error: null });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      set({ error: msg });
+    }
   },
 
   addModule: (module: any) => {
@@ -155,7 +233,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   updateNodePosition: (nodeId, x, y) => {
-    api.updateModule(nodeId, { positionX: x, positionY: y });
+    api.updateModule(nodeId, { positionX: x, positionY: y }).catch(() => {});
   },
 
   addConnection: (edge: Edge) => {
@@ -194,20 +272,35 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     viewMode: 'layer' as ViewMode,
     focusedLayer: layer,
     previousViewMode: s.viewMode,
+    navigationStack: [...s.navigationStack, s.viewMode],
   })),
 
   enterModuleView: (moduleId) => set((s) => ({
     viewMode: 'module' as ViewMode,
     focusedModuleId: moduleId,
     previousViewMode: s.viewMode,
+    navigationStack: [...s.navigationStack, s.viewMode],
   })),
 
-  exitView: () => set((s) => ({
-    viewMode: s.previousViewMode === 'module' ? 'layer' : 'overview',
-    focusedModuleId: s.previousViewMode === 'module' ? null : s.focusedModuleId,
-    focusedLayer: s.previousViewMode === 'module' ? s.focusedLayer : null,
-    previousViewMode: 'overview' as ViewMode,
+  enterCodeView: (moduleId) => set((s) => ({
+    viewMode: 'code' as ViewMode,
+    focusedModuleId: moduleId,
+    previousViewMode: s.viewMode,
+    navigationStack: [...s.navigationStack, s.viewMode],
+    openTabs: s.openTabs.includes(moduleId) ? s.openTabs : [...s.openTabs, moduleId],
+    activeTab: moduleId,
   })),
+
+  exitView: () => set((s) => {
+    const stack = [...s.navigationStack];
+    const prevMode = stack.pop() || 'overview';
+    return {
+      viewMode: prevMode,
+      focusedModuleId: prevMode === 'module' ? s.focusedModuleId : null,
+      focusedLayer: prevMode === 'layer' || prevMode === 'module' ? s.focusedLayer : null,
+      navigationStack: stack,
+    };
+  }),
 
   saveLayerViewport: (layer, viewport) => set((s) => ({
     layerViewports: { ...s.layerViewports, [layer]: viewport },
@@ -315,6 +408,36 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
   onNodesChange: (changes) => set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) as any })),
   onEdgesChange: (changes) => set((s) => ({ edges: applyEdgeChanges(changes, s.edges) as any })),
+
+  deleteModule: async (moduleId: string) => {
+    await api.deleteModule(moduleId);
+    set((s) => ({
+      nodes: s.nodes.filter((n) => n.id !== moduleId),
+      edges: s.edges.filter((e) => e.source !== moduleId && e.target !== moduleId),
+      selectedNodeId: s.selectedNodeId === moduleId ? null : s.selectedNodeId,
+      openTabs: s.openTabs.filter((id) => id !== moduleId),
+      activeTab: s.activeTab === moduleId ? (s.openTabs.filter((id) => id !== moduleId)[0] || null) : s.activeTab,
+      focusedModuleId: s.focusedModuleId === moduleId ? null : s.focusedModuleId,
+    }));
+  },
+
+  clearError: () => set({ error: null }),
+  resetState: () => set({
+    nodes: [],
+    edges: [],
+    selectedNodeId: null,
+    projectId: null,
+    viewMode: 'overview',
+    focusedLayer: null,
+    focusedModuleId: null,
+    previousViewMode: 'overview',
+    navigationStack: [],
+    openTabs: [],
+    activeTab: null,
+    dirtyTabs: new Set<string>(),
+    error: null,
+    layerLayoutDone: new Set<string>(),
+  }),
 }));
 
 function applyNodeChanges(changes: any, nodes: Node<ModuleData>[]): Node<ModuleData>[] {

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 interface InspectorState {
-  activeTab: 'code' | 'schema' | 'tests' | 'io' | 'metrics' | 'context';
+  activeTab: 'code' | 'schema' | 'tests' | 'io' | 'metrics' | 'context' | 'debug';
   isGenerating: boolean;
   generationStream: string;
   testResults: any[];

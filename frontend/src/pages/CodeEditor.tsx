@@ -1,197 +1,137 @@
+import { useMemo } from 'react';
+import { useEditorStore } from '../stores/editor-store';
+import { FileTree } from '../components/editor/FileTree';
+
 export function CodeEditor() {
+  const nodes = useEditorStore((s) => s.nodes);
+  const enterCodeView = useEditorStore((s) => s.enterCodeView);
+  const openTabs = useEditorStore((s) => s.openTabs);
+  const activeTab = useEditorStore((s) => s.activeTab);
+  const setActiveTab = useEditorStore((s) => s.setActiveTab);
+  const closeTab = useEditorStore((s) => s.closeTab);
+  const exitView = useEditorStore((s) => s.exitView);
+
+  const activeModule = useMemo(() => {
+    if (!activeTab) return null;
+    const node = nodes.find((n) => n.id === activeTab);
+    return node ? (node.data as any) : null;
+  }, [nodes, activeTab]);
+
+  const code = activeModule?.implementationCode || '';
+  const language = activeModule?.language || 'go';
+  const moduleName = activeModule?.name || '';
+
+  const handleTabClose = (moduleId: string) => {
+    closeTab(moduleId);
+    // If no tabs left, go back to overview
+    const remaining = openTabs.filter((id) => id !== moduleId);
+    if (remaining.length === 0) {
+      exitView();
+    }
+  };
+
   return (
-    <div className="flex h-[900px] w-[1440px] flex-col bg-surface-inverse">
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left Sidebar - Explorer */}
-        <aside className="flex w-[180px] flex-col bg-surface-sidebar py-2">
-          {/* Explorer Header */}
-          <div className="flex h-12 items-center justify-between px-4 py-3">
-            <span className="font-caption text-[10px] font-semibold uppercase tracking-widest text-foreground-secondary">
-              EXPLORER
-            </span>
-            <span className="text-[10px] text-foreground-secondary">&#8801;</span>
-          </div>
-
-          {/* Files Section */}
-          <div className="flex flex-col gap-0.5 px-2 pt-2 pb-2">
-            {/* src folder */}
-            <div className="flex h-8 items-center gap-1.5 rounded border border-blue-500 px-3" style={{ background: 'linear-gradient(180deg, rgba(30,58,95,0.6), rgba(13,33,56,0.6))' }}>
-              <span className="text-xs">&#128193;</span>
-              <span className="font-caption text-[10px] font-semibold tracking-wide text-blue-100">PROJECT FILES</span>
-              <span className="text-[10px] text-foreground-secondary">&#9660;</span>
-              <span className="text-[9px] text-foreground-secondary/60">5</span>
-            </div>
-
-            {/* App.tsx (selected) */}
-            <div className="flex h-7 items-center gap-2 rounded border border-accent-primary bg-surface-sidebar px-3 pl-3">
-              <span className="h-3.5 w-3.5 rounded-sm bg-blue-500" />
-              <span className="font-data text-[11px] text-foreground-inverse">App.tsx</span>
-            </div>
-
-            {/* index.tsx */}
-            <ExplorerFile name="index.tsx" color="#10B981" />
-            {/* styles.css */}
-            <ExplorerFile name="styles.css" color="#F59E0B" />
-
-            {/* components folder */}
-            <div className="flex h-8 items-center gap-1.5 rounded border border-amber-500 px-3" style={{ background: 'linear-gradient(180deg, rgba(146,64,14,0.5), rgba(120,53,15,0.5))' }}>
-              <span className="font-caption text-[10px] font-semibold tracking-wide text-amber-100">COMPONENTS</span>
-              <span className="text-xs">&#128220;</span>
-              <span className="text-[9px] text-foreground-secondary/60">2</span>
-              <span className="text-[8px] text-amber-400/60">&#9654;</span>
-            </div>
-
-            {/* Nested files */}
-            <ExplorerFile name="Button.tsx" color="#8B5CF6" indent />
-            <ExplorerFile name="Header.tsx" color="#EC4899" indent />
-          </div>
-        </aside>
-
-        {/* Center Editor Area */}
-        <main className="flex flex-1 flex-col bg-surface-layer-bg">
-          {/* Editor Title */}
-          <div className="flex items-center gap-3 border-b border-border-primary px-5 py-4 pb-2">
-            <h1 className="font-heading text-2xl font-bold tracking-widest text-foreground-inverse">CODE EDITOR</h1>
-            <span className="flex items-center gap-1.5 rounded-full border border-blue-500/40 px-3.5 py-1.5" style={{ background: 'linear-gradient(180deg, rgba(59,130,246,0.25), rgba(59,130,246,0.12))' }}>
-              <span>&#9883;</span>
-              <span className="font-caption text-xs font-semibold tracking-wide text-white">React TSX</span>
-            </span>
-            <div className="h-0.5 flex-1" style={{ background: 'linear-gradient(90deg, #3B82F6, transparent)' }} />
-          </div>
-
-          {/* Tabs Bar */}
-          <div className="flex h-10">
-            <div className="flex h-10 w-[120px] items-center gap-2 bg-surface-sidebar px-3 pl-4">
-              <span>&#9883;</span>
-              <span className="text-sm font-medium text-foreground-inverse">App.tsx</span>
-              <span className="ml-auto text-base font-light text-foreground-secondary">&times;</span>
-            </div>
-            <div className="flex h-10 w-[120px] items-center gap-2 bg-surface-layer-bg px-3 pl-4">
-              <span>&#9883;</span>
-              <span className="text-sm font-medium text-foreground-secondary">index.tsx</span>
-              <span className="ml-auto text-base font-light text-foreground-secondary">&times;</span>
-            </div>
-          </div>
-
-          {/* Editor Area */}
-          <div className="flex flex-1 overflow-hidden">
-            {/* Line Numbers */}
-            <div className="flex w-14 flex-col items-end gap-0 bg-surface-sidebar py-4 pr-2">
-              {Array.from({ length: 20 }, (_, i) => (
-                <span key={i} className="font-data text-[13px] text-foreground-secondary">{i + 1}</span>
-              ))}
-            </div>
-            {/* Code Content */}
-            <div className="flex-1 overflow-auto bg-surface-layer-bg p-4 pl-2 font-data text-[13px] leading-relaxed">
-              <CodeLine text="import React, { useState } from 'react';" />
-              <CodeLine text="import './styles.css';" />
-              <CodeLine text="" />
-              <CodeLine text="function App() {" highlight />
-              <CodeLine text="  const [count, setCount] = useState(0);" />
-              <CodeLine text="" />
-              <CodeLine text="  return (" highlight />
-              <CodeLine text='    &lt;div className="app"&gt;' />
-              <CodeLine text="      &lt;h1&gt;Hello World&lt;/h1&gt;" />
-              <CodeLine text="    &lt;/div&gt;" />
-              <CodeLine text="  );" />
-              <CodeLine text="}" />
-              <CodeLine text="" />
-              <CodeLine text="export default App;" />
-            </div>
-          </div>
-        </main>
-
-        {/* Right Sidebar - Code Agent Chat */}
-        <aside className="flex w-[320px] flex-col bg-surface-sidebar">
-          {/* Chat Header */}
-          <div className="flex h-14 items-center gap-3 px-5 py-4">
-            <div className="h-8 w-8 rounded-full shadow-[0_2px_12px_rgba(59,130,246,0.25)]" style={{ background: 'radial-gradient(circle, #3B82F6, #1D4ED8)' }} />
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-semibold text-foreground-inverse">Code Agent</span>
-              <span className="text-xs font-medium text-emerald-500">&#9679; Online</span>
-            </div>
-          </div>
-
-          {/* Messages Area */}
-          <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-5">
-            {/* Welcome message */}
-            <ChatBubble variant="agent" text={"Hi! I'm your Code Agent. I can help you with:\n\u2022 Writing and refactoring code\n\u2022 Debugging issues\n\u2022 Explaining code\n\u2022 Generating documentation\n\u2022 Writing tests"} />
-
-            {/* User message */}
-            <div className="flex justify-end">
-              <ChatBubble variant="user" text="Help me refactor this function to be more efficient" time="2:34 PM" />
-            </div>
-
-            {/* Agent response */}
-            <ChatBubble variant="agent" text="I'll help you refactor that function! Let me analyze the current implementation and suggest improvements." time="2:35 PM" />
-          </div>
-
-          {/* Input Area */}
-          <div className="flex flex-col gap-3 px-4 pb-4">
-            {/* Quick actions */}
-            <div className="flex gap-2">
-              {['Explain', 'Fix', 'Test'].map((label) => (
-                <QuickAction key={label} label={label} icon={label === 'Explain' ? '&#128161;' : label === 'Fix' ? '&#128295;' : '&#9989;'} />
-              ))}
-            </div>
-            {/* Input row */}
-            <div className="flex items-center gap-2">
-              <div className="flex h-10 flex-1 items-center rounded-lg border border-border-primary bg-black px-3">
-                <span className="text-[13px] text-white/60">Ask me anything about your code...</span>
-              </div>
-              <button className="flex h-10 w-10 items-center justify-center rounded-lg text-lg font-semibold text-white" style={{ background: 'linear-gradient(180deg, #3B82F6, #2563EB)' }}>
-                &uarr;
-              </button>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-/* ---- Sub Components ---- */
-
-function ExplorerFile({ name, color, indent }: { name: string; color: string; indent?: boolean }) {
-  return (
-    <div className={`flex h-7 cursor-pointer items-center gap-2 rounded px-3 hover:bg-white/5 ${indent ? 'pl-6' : ''}`}>
-      {indent && <span className="font-data text-[10px] text-foreground-secondary/50">&#9492;</span>}
-      <span className="h-3.5 w-3.5 rounded-sm" style={{ backgroundColor: color }} />
-      <span className="font-data text-[11px] text-foreground-secondary">{name}</span>
-    </div>
-  );
-}
-
-function CodeLine({ text, highlight }: { text: string; highlight?: boolean }) {
-  return (
-    <div className={highlight ? 'text-foreground-inverse' : 'text-foreground-secondary'}>
-      {text || '\u00A0'}
-    </div>
-  );
-}
-
-function ChatBubble({ variant, text, time }: { variant: 'user' | 'agent'; text: string; time?: string }) {
-  const isUser = variant === 'user';
-  return (
-    <div className={isUser ? '' : 'max-w-[260px]'}>
-      <div
-        className={`rounded-xl p-3 ${isUser ? 'bg-gradient-to-b from-blue-500 to-blue-600 text-white' : 'border border-border-primary bg-black'}`}
+    <div className="relative flex h-full w-full overflow-hidden">
+      {/* Top-right: Back to Home button */}
+      <button
+        onClick={exitView}
+        className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-border-primary bg-surface-sidebar text-xs text-foreground-secondary transition-colors hover:bg-white/5 hover:text-foreground-inverse"
+        title="返回主页"
       >
-        <p className="whitespace-pre-wrap text-[13px] leading-relaxed" style={{ color: isUser ? '#fff' : undefined }}>
-          {text}
-        </p>
-      </div>
-      {time && <p className="mt-1 text-right text-[10px] text-white/50">{time}</p>}
-      {!isUser && time && <p className="mt-1 text-[10px] text-foreground-secondary/60">{time}</p>}
-    </div>
-  );
-}
+        🏠
+      </button>
 
-function QuickAction({ label, icon }: { label: string; icon: string }) {
-  return (
-    <button className="flex items-center gap-1.5 rounded-full border border-border-primary bg-black px-3 py-2 text-xs font-medium text-foreground-secondary transition-colors hover:bg-white/5">
-      <span>{icon}</span>
-      {label}
-    </button>
+      {/* Left Sidebar - File Tree */}
+      <FileTree onFileClick={enterCodeView} activeModuleId={activeTab} />
+
+      {/* Center - Code Area */}
+      <main className="flex flex-1 flex-col bg-surface-layer-bg">
+        {/* Title Bar */}
+        <div className="flex items-center gap-3 border-b border-border-primary px-5 py-3">
+          <h1 className="font-heading text-sm font-semibold tracking-wide text-foreground-inverse">CODE EDITOR</h1>
+          {moduleName && (
+            <span className="rounded-full bg-accent-primary/20 px-2 py-0.5 text-xs text-accent-primary">
+              {language}
+            </span>
+          )}
+        </div>
+
+        {/* Tabs Bar */}
+        {openTabs.length > 0 && (
+          <div className="flex h-9 border-b border-border-primary bg-surface-sidebar overflow-x-auto">
+            {openTabs.map((tabId) => {
+              const tabNode = nodes.find((n) => n.id === tabId);
+              const tabName = tabNode ? (tabNode.data as any).name : tabId;
+              const isActive = tabId === activeTab;
+              return (
+                <div
+                  key={tabId}
+                  className={`flex h-full min-w-[140px] items-center gap-2 px-3 cursor-pointer border-r border-border-primary ${
+                    isActive ? 'bg-surface-layer-bg text-foreground-inverse' : 'text-foreground-secondary hover:bg-white/5'
+                  }`}
+                  onClick={() => setActiveTab(tabId)}
+                >
+                  <span className="text-xs truncate">{tabName}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleTabClose(tabId);
+                    }}
+                    className="ml-auto flex h-4 w-4 items-center justify-center rounded text-[10px] text-foreground-secondary hover:bg-white/10"
+                  >
+                    &times;
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Code Content */}
+        <div className="flex flex-1 overflow-auto">
+          {code ? (
+            <pre className="flex-1 p-4 pl-6 font-data text-[13px] leading-relaxed text-foreground-secondary whitespace-pre overflow-x-auto">
+              {code}
+            </pre>
+          ) : (
+            <div className="flex flex-1 items-center justify-center">
+              <div className="flex flex-col items-center gap-2 text-foreground-secondary">
+                <span className="text-3xl opacity-30">{'{'}</span>
+                <p className="text-sm">此模块暂无代码</p>
+                <p className="text-xs text-foreground-secondary/50">可通过 AI 生成代码</p>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Right Sidebar - AI Agent Chat */}
+      <aside className="flex w-[320px] flex-col bg-surface-sidebar">
+        <div className="flex h-12 items-center gap-3 border-b border-border-primary px-4">
+          <div className="h-7 w-7 rounded-full bg-accent-primary/20 flex items-center justify-center">
+            <span className="text-xs text-accent-primary">AI</span>
+          </div>
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold text-foreground-inverse">Code Agent</span>
+            <span className="text-[10px] text-emerald-500">Online</span>
+          </div>
+        </div>
+        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+          <div className="rounded-xl border border-border-primary bg-surface-inverse p-3">
+            <p className="text-xs text-foreground-secondary">在此输入需求，AI 将帮助您生成、修改或解释代码。</p>
+          </div>
+        </div>
+        <div className="border-t border-border-primary p-3">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 flex-1 items-center rounded-lg border border-border-primary bg-surface-inverse px-3">
+              <span className="text-[12px] text-white/40">Ask about your code...</span>
+            </div>
+            <button className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-primary text-sm font-semibold text-surface-inverse">
+              &uarr;
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
   );
 }

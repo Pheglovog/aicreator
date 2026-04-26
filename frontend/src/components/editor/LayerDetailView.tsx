@@ -1,222 +1,233 @@
-import { useCallback, useRef, useMemo, useEffect, useState } from 'react';
-import {
-  ReactFlow,
-  Background,
-  Controls,
-  MiniMap,
-  type NodeMouseHandler,
-  type EdgeMouseHandler,
-} from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
-import { ModuleNode } from './nodes/ModuleNode';
-import { DataFlowEdge } from './edges/DataFlowEdge';
-import { ConnectionErrorPanel } from './ConnectionErrorPanel';
-import { useEditorStore, type ModuleData, type LayerViewport } from '../../stores/editor-store';
+import { useMemo, useState, useCallback } from 'react';
+import { useEditorStore, type ModuleData, LAYERS } from '../../stores/editor-store';
 import { theme } from '../../theme';
 
-const nodeTypes = { module: ModuleNode as any };
-const edgeTypes = { dataFlow: DataFlowEdge as any };
+const LAYER_LABELS: Record<string, string> = {
+  controller: '1. Controller',
+  usecase: '2. Use Case',
+  domain: '3. Domain',
+  infra: '4. Infrastructure',
+};
+
+const LAYER_COLORS: Record<string, string> = {
+  controller: '#1E3A5F',
+  usecase: '#4A3520',
+  domain: '#1E4A3D',
+  infra: '#3D2A4A',
+};
+
+const TEST_STATUS: Record<string, { label: string; bg: string; textColor: string }> = {
+  untested: { label: 'Inactive', bg: '#1A1A1A', textColor: '#9CA3AF' },
+  passing: { label: 'Active', bg: '#4A3520', textColor: '#FFFFFF' },
+  failing: { label: 'Error', bg: '#3D1E1E', textColor: '#EF4444' },
+  error: { label: 'Error', bg: '#3D1E1E', textColor: '#EF4444' },
+};
 
 export function LayerDetailView() {
-  const layer = useEditorStore(s => s.focusedLayer)!;
-  const nodes = useEditorStore(s => s.nodes);
-  const edges = useEditorStore(s => s.edges);
-  const autoLayoutLayer = useEditorStore(s => s.autoLayoutLayer);
-  const exitView = useEditorStore(s => s.exitView);
-  const enterModuleView = useEditorStore(s => s.enterModuleView);
-  const selectNode = useEditorStore(s => s.selectNode);
-  const onNodesChange = useEditorStore(s => s.onNodesChange);
-  const openConnectionDialog = useEditorStore(s => s.openConnectionDialog);
-  const quickAddModule = useEditorStore(s => s.quickAddModule);
-  const saveLayerViewport = useEditorStore(s => s.saveLayerViewport);
-  const getLayerViewport = useEditorStore(s => s.getLayerViewport);
-  const flowInstance = useRef<any>(null);
-  const [errorEdgeId, setErrorEdgeId] = useState<string | null>(null);
+  const focusedLayer = useEditorStore((s) => s.focusedLayer);
+  const nodes = useEditorStore((s) => s.nodes);
+  const enterLayerView = useEditorStore((s) => s.enterLayerView);
+  const enterModuleView = useEditorStore((s) => s.enterModuleView);
+  const quickAddModule = useEditorStore((s) => s.quickAddModule);
+  const deleteModule = useEditorStore((s) => s.deleteModule);
+  const exitView = useEditorStore((s) => s.exitView);
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
 
+  const layer = focusedLayer || 'domain';
   const config = theme.layer[layer];
 
-  const layerNodes = useMemo(
-    () => nodes.filter(n => ((n.data as ModuleData).layer || 'domain') === layer),
+  const layerModules = useMemo(
+    () => nodes.filter((n) => ((n.data as ModuleData).layer || 'domain') === layer),
     [nodes, layer],
   );
 
-  const enrichedNodes = useMemo(() =>
-    layerNodes.map(node => ({
-      ...node,
-      data: { ...node.data, onOutputHandleClick: openConnectionDialog } as any,
-    })),
-    [layerNodes, openConnectionDialog],
-  );
-
-  const layerEdges = useMemo(() => {
-    const nodeIds = new Set(layerNodes.map(n => n.id));
-    return edges.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
-  }, [layerNodes, edges]);
-
-  // Auto-layout on mount, then restore viewport
-  useEffect(() => {
-    if (layerNodes.length === 0) return;
-    autoLayoutLayer(layer);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Restore cached viewport after layout
-  useEffect(() => {
-    const cached = getLayerViewport(layer);
-    if (cached && flowInstance.current) {
-      flowInstance.current.setViewport(cached);
-    }
-  }, [layer, getLayerViewport]);
-
-  // Save viewport on unmount
-  useEffect(() => {
-    return () => {
-      if (flowInstance.current) {
-        const vp = flowInstance.current.getViewport();
-        saveLayerViewport(layer, vp as LayerViewport);
-      }
-    };
-  }, [layer, saveLayerViewport]);
-
-  const handleNodeClick = useCallback<NodeMouseHandler>(
-    (_: React.MouseEvent, node: any) => selectNode(node.id),
-    [selectNode],
-  );
-
-  const handleNodeDoubleClick = useCallback<NodeMouseHandler>(
-    (_: React.MouseEvent, node: any) => enterModuleView(node.id),
-    [enterModuleView],
-  );
-
-  const handleEdgeClick = useCallback<EdgeMouseHandler>(
-    (_: React.MouseEvent, edge: any) => {
-      const edgeData = layerEdges.find(e => e.id === edge.id)?.data as any;
-      if (edgeData?._validationStatus === 'invalid') {
-        setErrorEdgeId(edge.id);
-      }
-    },
-    [layerEdges],
-  );
-
-  const handleFitView = useCallback(() => {
-    flowInstance.current?.fitView({ padding: 0.2 });
-  }, []);
-
   const handleAddModule = useCallback(async () => {
-    if (!flowInstance.current) return;
-    const vp = flowInstance.current.getViewport();
-    const zoom = Math.max(0.1, vp.zoom);
-    const wrapper = flowInstance.current.container?.getBoundingClientRect?.();
-    if (!wrapper) return;
-    const centerX = (-vp.x / zoom + wrapper.width / 2 / zoom);
-    const centerY = (-vp.y / zoom + wrapper.height / 2 / zoom);
-    await quickAddModule(centerX, centerY, layer);
+    await quickAddModule(0, 0, layer);
   }, [layer, quickAddModule]);
 
-  const count = layerNodes.length;
+  const handleDeleteModule = useCallback(async () => {
+    if (!selectedModuleId) return;
+    const node = layerModules.find((n) => n.id === selectedModuleId);
+    if (!node) return;
+    if (confirm(`确定删除模块 "${(node.data as ModuleData).name}"？`)) {
+      await deleteModule(selectedModuleId);
+      setSelectedModuleId(null);
+    }
+  }, [selectedModuleId, layerModules, deleteModule]);
 
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Header bar */}
-      <div style={{
-        height: 40,
-        background: theme.bgCard,
-        borderBottom: `2px solid ${config.border}`,
-        display: 'flex',
-        alignItems: 'center',
-        padding: '0 12px',
-        gap: 10,
-        flexShrink: 0,
-      }}>
-        <button
-          onClick={exitView}
-          style={{
-            background: 'none',
-            border: `1px solid ${theme.border}`,
-            color: theme.textSecondary,
-            borderRadius: 4,
-            fontSize: 12,
-            cursor: 'pointer',
-            padding: '3px 10px',
-          }}
-        >
-          ← Back
-        </button>
-        <div style={{
-          width: 10, height: 10, borderRadius: '50%',
-          background: config.accent,
-        }} />
-        <span style={{
-          fontSize: 13, fontWeight: 700, color: config.accent,
-          textTransform: 'uppercase', letterSpacing: 0.5,
-        }}>
-          {config.label}
-        </span>
-        <span style={{ fontSize: 11, color: theme.textMuted }}>({count} modules)</span>
-        <div style={{ flex: 1 }} />
-        <button onClick={handleFitView} style={hdrBtnStyle}>
-          Fit View
-        </button>
-        <button onClick={() => autoLayoutLayer(layer)} style={hdrBtnStyle}>
-          Auto Layout
-        </button>
-        <button onClick={handleAddModule} style={{
-          ...hdrBtnStyle,
-          border: `1px solid ${config.accent}`,
-          color: config.accent,
-          fontWeight: 600,
-        }}>
-          + Module
-        </button>
-      </div>
+    <div className="relative flex h-full w-full overflow-hidden">
+      {/* Top-right: Back to Home button */}
+      <button
+        onClick={exitView}
+        className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-border-primary bg-surface-sidebar text-xs text-foreground-secondary transition-colors hover:bg-white/5 hover:text-foreground-inverse"
+        title="返回主页"
+      >
+        🏠
+      </button>
 
-      {/* Full-screen canvas */}
-      <div style={{ flex: 1, position: 'relative' }}>
-        <ReactFlow
-          nodes={enrichedNodes}
-          edges={layerEdges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onNodesChange={onNodesChange}
-          onNodeClick={handleNodeClick}
-          onNodeDoubleClick={handleNodeDoubleClick}
-          onEdgeClick={handleEdgeClick}
-          onInit={instance => { flowInstance.current = instance; }}
-          fitView
-          style={{ background: config.bg }}
-          proOptions={{ hideAttribution: true }}
-          minZoom={0.1}
-          maxZoom={4}
-        >
-          <Background color={theme.border} gap={20} />
-          <Controls
-            position="bottom-left"
-            showInteractive={false}
-            style={{
-              background: theme.bgPanel,
-              border: `1px solid ${theme.border}`,
-              borderRadius: 3,
-              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-            }}
-          />
-          <MiniMap style={{ background: theme.bgPanel }} nodeColor={() => config.accent + '44'} />
-        </ReactFlow>
+      {/* Left Sidebar - Layers List */}
+      <aside className="flex w-[200px] flex-col bg-surface-sidebar">
+        {/* Layers Section */}
+        <div className="flex h-10 items-center justify-center border-b border-border-primary/20">
+          <span className="font-data text-[11px] font-semibold tracking-wide text-foreground-secondary">LAYERS</span>
+        </div>
+        <div className="flex flex-col gap-0.5 px-2 py-1">
+          {LAYERS.map((l) => {
+            const isActive = l === layer;
+            return (
+              <button
+                key={l}
+                onClick={() => enterLayerView(l)}
+                className={`flex h-9 items-center gap-2 rounded px-3 transition-colors ${
+                  isActive ? 'bg-white/5' : 'hover:bg-white/3'
+                }`}
+              >
+                <div className="h-4 w-1 rounded-sm" style={{ background: theme.layer[l].accent }} />
+                <span className={`text-[13px] ${isActive ? 'font-medium text-foreground-inverse' : 'text-foreground-inverse/80'}`}>
+                  {LAYER_LABELS[l]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-        {/* Connection error panel overlay */}
-        {errorEdgeId && (
-          <ConnectionErrorPanel edgeId={errorEdgeId} onClose={() => setErrorEdgeId(null)} />
-        )}
-      </div>
+        {/* Divider */}
+        <div className="mx-2 h-px bg-border-primary/20" />
+
+        {/* Templates Section */}
+        <div className="flex h-10 items-center justify-center">
+          <span className="font-data text-[11px] font-semibold tracking-wide text-foreground-secondary">TEMPLATES</span>
+        </div>
+        <div className="flex flex-col gap-0.5 px-2 pb-2">
+          {['Web App Arch', 'Microservice', 'Event Driven', 'Serverless'].map((t) => (
+            <button key={t} className="flex h-8 items-center rounded px-3 text-[13px] text-foreground-secondary transition-colors hover:bg-white/3">
+              {t}
+            </button>
+          ))}
+        </div>
+      </aside>
+
+      {/* Center Canvas - Module Cards */}
+      <main className="flex flex-1 flex-col gap-2 bg-surface-layer-bg p-6">
+        {/* Title */}
+        <div className="flex items-center px-5 pt-4 pb-2">
+          <h1 className="font-heading text-2xl font-bold tracking-[2px] text-foreground-inverse">LAYER EDITOR</h1>
+        </div>
+
+        {/* Module Cards Grid */}
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto pb-2">
+          {layerModules.length > 0 ? (
+            <div className="flex flex-wrap gap-4">
+              {layerModules.map((node) => {
+                const data = node.data as ModuleData;
+                const status = TEST_STATUS[data.testStatus || 'untested'];
+                const isSelected = selectedModuleId === node.id;
+                return (
+                  <div
+                    key={node.id}
+                    onClick={() => setSelectedModuleId(node.id)}
+                    onDoubleClick={() => enterModuleView(node.id)}
+                    className={`flex w-[270px] cursor-pointer flex-col gap-3 rounded-xl border p-5 transition-all ${
+                      isSelected ? 'border-accent-primary/50 ring-1 ring-accent-primary/20' : 'border-border-primary'
+                    }`}
+                    style={{ background: '#FFFFFF' }}
+                  >
+                    {/* Header */}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[16px] font-semibold text-foreground-primary">{data.name}</span>
+                      <div className="h-8 w-8 rounded-full" style={{ background: LAYER_COLORS[data.layer || 'domain'] }} />
+                    </div>
+                    {/* Description */}
+                    <p className="text-[13px] leading-snug text-foreground-secondary">
+                      {data.description || '暂无描述'}
+                    </p>
+                    {/* Footer */}
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] text-foreground-secondary">{config.label}</span>
+                      <span
+                        className="rounded-full px-3 py-0.5 text-[11px] font-semibold"
+                        style={{ background: status.bg, color: status.textColor }}
+                      >
+                        {status.label}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center justify-center">
+              <div className="flex flex-col items-center gap-2 text-foreground-secondary">
+                <span className="text-3xl opacity-30">+</span>
+                <p className="text-sm">此层级暂无模块</p>
+                <p className="text-xs text-foreground-secondary/50">点击下方按钮添加</p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Module Actions */}
+        <div className="flex items-center justify-end gap-3 px-0 pb-2 pt-1">
+          <button
+            onClick={handleAddModule}
+            className="flex h-10 items-center justify-center rounded-lg px-5 text-[14px] font-semibold text-foreground-inverse transition-colors hover:opacity-80"
+            style={{ background: LAYER_COLORS[layer] }}
+          >
+            + Add Module
+          </button>
+          {selectedModuleId && (
+            <button
+              onClick={handleDeleteModule}
+              className="flex h-10 items-center justify-center rounded-lg border border-border-primary bg-surface-sidebar px-5 text-[14px] font-semibold text-foreground-inverse transition-colors hover:bg-white/5"
+            >
+              Delete Module
+            </button>
+          )}
+        </div>
+      </main>
+
+      {/* Right Sidebar - AI Agent */}
+      <aside className="flex w-[320px] flex-col bg-surface-sidebar">
+        {/* Chat Header */}
+        <div className="flex h-14 items-center gap-3 border-b border-border-primary/20 px-4">
+          <div className="h-8 w-8 rounded-full bg-accent-primary" />
+          <div className="flex flex-col">
+            <span className="text-[14px] font-semibold text-foreground-inverse">AI Assistant</span>
+            <span className="text-[11px] text-foreground-secondary">Online</span>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-5">
+          <div className="flex flex-col gap-3 rounded-xl border border-border-primary bg-surface-sidebar p-4">
+            <p className="text-[14px] font-semibold text-foreground-inverse">Hello! I'm your AI design assistant</p>
+            <p className="text-[12px] text-foreground-secondary">
+              I can help you create and edit layers. Try asking me to add shapes, text, or reorganize your design.
+            </p>
+          </div>
+        </div>
+
+        {/* Input Area */}
+        <div className="flex flex-col gap-3 border-t border-border-primary/20 px-4 pb-4">
+          <div className="flex gap-2">
+            <button className="flex items-center gap-1.5 rounded-md border border-border-primary bg-surface-primary px-3 py-1.5 text-[11px] text-foreground-primary">
+              ✨ Generate
+            </button>
+            <button className="flex items-center gap-1.5 rounded-md border border-border-primary bg-surface-primary px-3 py-1.5 text-[11px] text-foreground-primary">
+              📝 Explain
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex h-10 flex-1 items-center rounded-lg border border-border-primary bg-surface-primary px-3">
+              <span className="text-[13px] text-foreground-primary/40">Ask AI to help with layers...</span>
+            </div>
+            <button className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-primary text-[18px] text-surface-inverse">
+              ↑
+            </button>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }
-
-const hdrBtnStyle: React.CSSProperties = {
-  background: 'none',
-  border: `1px solid ${theme.border}`,
-  color: theme.textMuted,
-  borderRadius: 3,
-  fontSize: 11,
-  cursor: 'pointer',
-  padding: '3px 10px',
-  lineHeight: '20px',
-};

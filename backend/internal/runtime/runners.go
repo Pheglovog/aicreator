@@ -3,7 +3,9 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 )
 
 // GoRunner executes Go modules.
@@ -131,13 +133,15 @@ def main():
     if not line:
         print(json.dumps({"type": "result", "id": "", "success": False, "errorOutput": "no input"}))
         return
+    invoke = None
     try:
         invoke = json.loads(line)
         if invoke.get("type") == "invoke":
-            result = process(invoke.get("input", {}))
+            result = Process(invoke.get("input", {}))
             print(json.dumps({"type": "result", "id": invoke["id"], "output": result, "success": True}))
     except Exception as e:
-        print(json.dumps({"type": "result", "id": invoke.get("id", ""), "success": False, "errorOutput": str(e)}))
+        invoke_id = invoke.get("id", "") if invoke else ""
+        print(json.dumps({"type": "result", "id": invoke_id, "success": False, "errorOutput": str(e)}))
 
 if __name__ == "__main__":
     main()
@@ -156,4 +160,52 @@ func GetRunner(language string) (ModuleRunner, error) {
 	default:
 		return nil, fmt.Errorf("unsupported language: %s", language)
 	}
+}
+
+// DebugRunInfo contains the information needed to attach a debugger to a module.
+type DebugRunInfo struct {
+	SourceFile string // Path to the harness-wrapped source file on disk
+	Language   string
+	Port       int // Suggested debug port
+}
+
+// PrepareDebugRun writes the harness-wrapped module code to the workspace directory
+// and returns the file path and suggested port for debugger attachment.
+func PrepareDebugRun(code string, language string, port int) (*DebugRunInfo, error) {
+	workspace := getDebugWorkspaceDir()
+	if err := os.MkdirAll(workspace, 0755); err != nil {
+		return nil, fmt.Errorf("create debug workspace: %w", err)
+	}
+
+	ext := extensionForLanguage(language)
+	sourceFile := filepath.Join(workspace, "debug_module"+ext)
+
+	// Get the template for this language and wrap user code
+	var tmplFunc func(string) string
+	switch language {
+	case "go":
+		tmplFunc = goTemplate
+	case "typescript":
+		tmplFunc = tsTemplate
+	case "python":
+		tmplFunc = pyTemplate
+	default:
+		return nil, fmt.Errorf("unsupported language: %s", language)
+	}
+
+	harnessCode := tmplFunc(code)
+	if err := os.WriteFile(sourceFile, []byte(harnessCode), 0644); err != nil {
+		return nil, fmt.Errorf("write debug source file: %w", err)
+	}
+
+	return &DebugRunInfo{
+		SourceFile: sourceFile,
+		Language:   language,
+		Port:       port,
+	}, nil
+}
+
+func getDebugWorkspaceDir() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".aicreator-workspace", "debug")
 }

@@ -13,6 +13,8 @@ import (
 	"github.com/hsh/aicreator/backend/internal/ai"
 	"github.com/hsh/aicreator/backend/internal/config"
 	"github.com/hsh/aicreator/backend/internal/db"
+	"github.com/hsh/aicreator/backend/internal/dap"
+	"github.com/hsh/aicreator/backend/internal/lsp"
 	"github.com/hsh/aicreator/backend/internal/service"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -48,6 +50,23 @@ func main() {
 	apiMux.HandleFunc("GET /settings", server.handleGetSettings)
 	apiMux.HandleFunc("PUT /settings", server.handlePutSettings)
 	apiMux.HandleFunc("POST /settings/test-connection", server.handleTestConnection)
+
+	// LSP Proxy endpoints
+	lspManager := lsp.NewLanguageServerManager()
+	lspProxy := lsp.NewProxy(lspManager)
+	apiMux.HandleFunc("GET /lsp/status", lspProxy.HandleStatus)
+	apiMux.HandleFunc("POST /lsp/{language}/restart", lspProxy.HandleRestart)
+	apiMux.HandleFunc("POST /lsp/{language}/stop", lspProxy.HandleStop)
+	// WebSocket endpoint handled separately via pattern match
+	apiMux.HandleFunc("GET /lsp/{language}", lspProxy.HandleWebSocket)
+
+	// DAP Debug Proxy endpoints
+	dapSessionMgr := dap.NewDebugSessionManager()
+	dapProxy := dap.NewProxy(dapSessionMgr)
+	apiMux.HandleFunc("POST /dap/session", dapProxy.HandleCreateSession)
+	apiMux.HandleFunc("GET /dap/sessions", dapProxy.HandleListSessions)
+	apiMux.HandleFunc("DELETE /dap/session/{sessionId}", dapProxy.HandleStopSession)
+	apiMux.HandleFunc("GET /dap/session/ws", dapProxy.HandleWebSocket)
 
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiMux))
 

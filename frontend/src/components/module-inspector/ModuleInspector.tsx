@@ -66,8 +66,8 @@ export function ModuleInspector() {
               padding: '8px 4px',
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTab === tab.key ? `2px solid ${theme.accent}` : '2px solid transparent',
-              color: activeTab === tab.key ? theme.accent : theme.textSecondary,
+              borderBottom: activeTab === tab.key ? `2px solid ${layerAccent}` : '2px solid transparent',
+              color: activeTab === tab.key ? layerAccent : theme.textSecondary,
               cursor: 'pointer',
               fontSize: 12,
               fontWeight: activeTab === tab.key ? 600 : 400,
@@ -86,7 +86,7 @@ export function ModuleInspector() {
         {activeTab === 'tests' && <TestsTab moduleData={moduleData} />}
         {activeTab === 'io' && <IOTab moduleData={moduleData} />}
         {activeTab === 'metrics' && <MetricsTab moduleData={moduleData} />}
-        {activeTab === 'context' && <ContextTab moduleData={moduleData} />}
+        {activeTab === 'context' && <ContextTab moduleData={moduleData} moduleId={selectedNodeId || ''} />}
       </div>
 
       {/* Language & Status Badge Footer */}

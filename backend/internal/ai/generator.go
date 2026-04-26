@@ -507,7 +507,10 @@ func (s *SSEScanner) Scan() bool {
 		if strings.HasPrefix(line, "event: ") {
 			s.event = strings.TrimPrefix(line, "event: ")
 		} else if strings.HasPrefix(line, "data: ") {
-			s.data = strings.TrimPrefix(line, "data: ")
+			if s.data != "" {
+				s.data += "\n"
+			}
+			s.data += strings.TrimPrefix(line, "data: ")
 		}
 	}
 
